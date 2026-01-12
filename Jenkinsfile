@@ -4,7 +4,7 @@ pipeline {
     environment {
         DOCKER_IMAGE = "greet-node"
         DOCKER_TAG = "${BUILD_NUMBER}"
-        ECR = "975050008528.dkr.ecr.us-east-1.amazonaws.com" 
+        ECR = "public.ecr.aws/k0b2z5s5" 
         AWS_DEFAULT_REGION = 'us-east-1'
         OUTPUT_FORMAT = "json"
     }
