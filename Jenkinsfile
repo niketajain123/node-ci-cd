@@ -4,7 +4,7 @@ pipeline {
     environment {
         DOCKER_IMAGE = "greet-node"
         DOCKER_TAG = "${BUILD_NUMBER}"
-        ECR = "public.ecr.aws/k0b2z5s5" 
+        ECR = "public.ecr.aws/i0q1a8v9" 
         AWS_DEFAULT_REGION = 'us-east-1'
         OUTPUT_FORMAT = "json"
     }
@@ -28,17 +28,49 @@ pipeline {
             }
         }
         stage('AWS Auth and Docker image build and push') {
+           parallel {
+        stage('AWS ECR Login') {
             steps {
                 withCredentials([
                     string(credentialsId: 'ACCESS_KEY_ID', variable: 'AWS_ACCESS_KEY_ID'),
                     string(credentialsId: 'AWS_SECRET_ACCESS_KEY', variable: 'AWS_SECRET_ACCESS_KEY')
                 ]) {
-                    sh "aws ecr-public get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $ECR"
-                    sh "docker build -t $DOCKER_IMAGE ."
-                    sh "docker tag $DOCKER_IMAGE:latest $ECR/$DOCKER_IMAGE:$DOCKER_TAG"
-                    sh "docker push $ECR/$DOCKER_IMAGE:$DOCKER_TAG"
+                    sh '''
+                        set -e
+                        aws ecr-public get-login-password --region "$AWS_DEFAULT_REGION" \
+                          | docker login --username AWS --password-stdin "$ECR"
+                    '''
                 }
             }
+        }
+        stage('Docker Build') {
+            steps {
+                sh '''
+                    set -e
+                    docker build -t "$DOCKER_IMAGE:latest" .
+                '''
+            }
+        }
+    }
+}
+
+stage('Tag & Push') {
+    steps {
+        // Re-login to be safe in case token expired or parallel branch ran earlier
+        withCredentials([
+            string(credentialsId: 'ACCESS_KEY_ID', variable: 'AWS_ACCESS_KEY_ID'),
+            string(credentialsId: 'AWS_SECRET_ACCESS_KEY', variable: 'AWS_SECRET_ACCESS_KEY')
+        ]) {
+            sh '''
+                set -e
+                aws ecr-public get-login-password --region "$AWS_DEFAULT_REGION" \
+                  | docker login --username AWS --password-stdin "$ECR"
+
+                docker tag "$DOCKER_IMAGE:latest" "$ECR/$DOCKER_IMAGE:$DOCKER_TAG"
+                docker push "$ECR/$DOCKER_IMAGE:$DOCKER_TAG"
+            '''
+        }
+    }
         }
     }
     post {
